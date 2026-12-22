@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Almirah: weekly outfit planner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 13v-2a3 3 0 1 0-3-3M16 13 3 23h26Z' fill='none' stroke='%23135a4c' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>Almirah</h1>
+  <nav aria-label="Sections">
+    <button data-view="week">Week</button>
+    <button data-view="trips">Trips</button>
+    <button data-view="closet">Closet <span id="count"></span></button>
+  </nav>
+  <label class="btn primary add"><input type="file" id="file" accept="image/*" multiple>Add photos</label>
+</header>
+<div id="status" role="status" hidden></div>
+<main id="main"></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<div id="drop" hidden>Drop photos to add them to your closet</div>
+<script src="engine.js"></script>
+<script src="labels.js"></script>
+<script src="vision.js"></script>
+<script src="samples.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

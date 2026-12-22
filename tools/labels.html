@@ -1,0 +1,17 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Make labels.js</title>
+<p>Turns the garment descriptions in engine.js into labels.js. Re-run after changing any prompt, then replace labels.js with the result.</p>
+<p id="s">Working…</p><script src="../engine.js"></script>
+<script type="module">
+const { AutoTokenizer, CLIPTextModelWithProjection, env } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1');
+env.allowLocalModels = false;
+const M = 'Xenova/clip-vit-base-patch32', tok = await AutoTokenizer.from_pretrained(M);
+const model = await CLIPTextModelWithProjection.from_pretrained(M, { dtype: 'q8', progress_callback: (p) => { if (p.total) s.textContent = `${p.file} ${Math.round(p.progress)}%`; } });
+const run = async (set) => {
+  const keys = Object.keys(set), { text_embeds: t } = await model(tok(keys.map((k) => 'a photo of ' + set[k].prompt), { padding: true, truncation: true }));
+  const d = t.dims[1];
+  return Object.fromEntries(keys.map((k, i) => { const v = Array.from(t.data.slice(i * d, (i + 1) * d)), n = Math.hypot(...v); return [k, v.map((x) => +(x / n).toFixed(5))]; }));
+};
+window.out = 'const LABELS = ' + JSON.stringify({ types: await run(Engine.TYPES), patterns: await run(Engine.PATTERNS) }) + ';\n';
+s.innerHTML = '<a download="labels.js">Download labels.js</a>';
+s.firstChild.href = URL.createObjectURL(new Blob([out], { type: 'text/javascript' }));
+</script>
