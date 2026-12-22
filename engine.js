@@ -196,8 +196,16 @@
     for (const it of items) if (TYPES[it.type]) g[TYPES[it.type].slot].push(it);
     return g;
   }
-  function candidates(items, occ, wx, limit = 160) {
+  // must: pieces every outfit has to include, at most one per slot
+  function candidates(items, occ, wx, limit = 160, must = []) {
     const g = bySlot(items), bases = [];
+    for (const m of must) {
+      const slot = TYPES[m.type].slot;
+      g[slot] = [m];
+      if (slot === 'full') g.top = g.bottom = [];
+      if (slot === 'top' || slot === 'bottom') g.full = [];
+    }
+    const needs = (slot) => must.some((m) => TYPES[m.type].slot === slot);
     for (const top of g.top) for (const bottom of g.bottom) bases.push({ top, bottom });
     for (const full of g.full) bases.push({ full });
     for (const b of bases) b.rank = scoreOutfit(b, occ, wx, true).score;
@@ -207,7 +215,7 @@
       const id = (b.top || b.full).id, n = per.get(id) || 0;
       if (n < 12 && kept.length < 240) { per.set(id, n + 1); kept.push(b); }
     }
-    const out = [], layers = [null, ...g.layer], shoes = g.shoes.length ? g.shoes : [null];
+    const out = [], layers = needs('layer') ? g.layer : [null, ...g.layer], shoes = g.shoes.length ? g.shoes : [null];
     for (const { rank, ...b } of kept) {
       const local = [];
       for (const layer of layers) for (const shoe of shoes) {
@@ -227,13 +235,31 @@
     for (const c of res) {
       for (const extra of g.extra) {
         const p = { ...c.parts, extra }, s = scoreOutfit(p, occ, wx).score;
-        if (s >= c.score) { c.parts = p; c.score = s; }
+        if (s >= c.score || needs('extra')) { c.parts = p; c.score = s; }
       }
       c.key = keyOf(c.parts);
     }
     return res;
   }
   const keyOf = (parts) => SLOTS.map((s) => (parts[s] ? parts[s].id : '-')).join('|');
+
+  // The best outfits overall, best first. Each top and bottom pairing appears once, so the list stays varied.
+  function ranking(items, occasions, wx, must = []) {
+    const best = new Map();
+    for (const occ of occasions) for (const c of candidates(items, occ, wx, 400, must)) {
+      const k = c.parts.full ? c.parts.full.id : c.parts.top.id + '|' + c.parts.bottom.id, had = best.get(k);
+      if (!had || c.score > had.score) best.set(k, { ...c, occasion: occ });
+    }
+    const all = [...best.values()].sort((a, b) => b.score - a.score);
+    if (must.some((m) => TYPES[m.type].slot === 'top')) return all;
+    // no single top may fill the start of the list
+    const used = new Map(), first = [], rest = [];
+    for (const c of all) {
+      const id = (c.parts.top || c.parts.full).id, n = used.get(id) || 0;
+      used.set(id, n + 1); (n < 2 ? first : rest).push(c);
+    }
+    return [...first, ...rest];
+  }
 
   /* ---------- laundry ----------
      L = { pickup, ret, bottoms, history, skip? }.
@@ -408,6 +434,6 @@
     return res.filter((r) => { const s = TYPES[r.type].slot; if (used.has(s)) return false; used.add(s); return true; }).slice(0, max);
   }
 
-  const api = { TYPES, SLOTS, PATTERNS, OCCASIONS, WEATHER, rgbToLab, colour, colourName, pairColour, scoreOutfit, explain, candidates, planWeek, repeatCost, washLog, wearsOf, isClean, isDirty, needed, alternatives, gaps, keyOf, bySlot };
+  const api = { TYPES, SLOTS, PATTERNS, OCCASIONS, WEATHER, rgbToLab, colour, colourName, pairColour, scoreOutfit, explain, candidates, ranking, planWeek, repeatCost, washLog, wearsOf, isClean, isDirty, needed, alternatives, gaps, keyOf, bySlot };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -163,7 +163,7 @@
   function render() {
     $('#count').textContent = items.length || '';
     document.querySelectorAll('nav button').forEach((b) => (b.dataset.view === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-    $('#main').innerHTML = !items.length && !busy ? emptyView() : view === 'week' ? weekView() : view === 'trips' ? tripsView() : closetView();
+    $('#main').innerHTML = !items.length && !busy ? emptyView() : view === 'week' ? weekView() : view === 'best' ? bestView() : view === 'trips' ? tripsView() : closetView();
   }
   const emptyView = () => `<div class="empty"><h2>Seven outfits from the clothes you own</h2>
     <p>Photograph each piece on its own, laid flat or on a hanger against a plain wall. Add the photos and Almirah picks the best combination for every day of the week.</p>
@@ -234,6 +234,48 @@
     if (!g.length) return '';
     return `<section class="more"><h3>What would help most</h3><p>Single pieces that would lift this week's outfits the most, given what you already own.</p><ul class="gaps">${g.map((x) => `<li><span class="sw" style="background:${x.color}"></span><div><b>${cap(E.colourName(x.color))} ${TYPES[x.type].label.toLowerCase()}</b><br><span class="soft">Best for ${WEATHER[x.day.weather].label.toLowerCase()} ${OCCASIONS[x.day.occasion].label.toLowerCase()} days</span></div></li>`).join('')}</ul></section>`;
   }
+  /* ---------- best combinations ---------- */
+  const best = { occasion: '', weather: '', must: [], shown: 12, list: [] };
+  const ORDER = ['top', 'full', 'bottom', 'layer', 'shoes', 'extra'];
+  function bestView() {
+    if (!ready()) return `<div class="empty"><h2>Best combinations</h2><p>Add at least one top and one bottom to your closet, and confirm anything under Check these.</p></div>`;
+    if (!best.weather) best.weather = week(startOf(startToday())).days[dayNo(startToday(), startOf(startToday()))].weather;
+    best.must = best.must.filter((id) => known().some((i) => i.id === id));
+    const must = best.must.map(byId), slotOf = (i) => TYPES[i.type].slot;
+    best.list = E.ranking(known(), best.occasion ? [best.occasion] : Object.keys(OCCASIONS), best.weather, must);
+    // the next two weeks, and which pieces are unwashed on each day
+    const days = Array.from({ length: 14 }, (_, k) => { const date = plus(startToday(), k), m = startOf(date); return { date, day: week(m).days[dayNo(date, m)] }; });
+    const L = washing(startToday(), 14), worn = days.map((x) => parts(x.day)), dirty = new Map();
+    const isDirty = (it, k) => { const key = it.id + k; if (!dirty.has(key)) dirty.set(key, !!L && E.isDirty(it, k, worn, L)); return dirty.get(key); };
+    const pieces = known().sort((a, b) => ORDER.indexOf(slotOf(a)) - ORDER.indexOf(slotOf(b)));
+    const card = (c, n) => {
+      const list = SLOTS.filter((s) => c.parts[s]).map((s) => c.parts[s]);
+      return `<li class="combo"><div class="rank"><b>${n + 1}</b><span class="score">${Math.round(c.score)}% match</span>${best.occasion ? '' : `<span class="mark">${OCCASIONS[c.occasion].label}</span>`}</div>
+        <div class="row">${list.map((i) => `<span class="piece" title="${esc(i.name)}">${img(i)}</span>`).join('')}</div>
+        <p>${esc(list.map((i) => i.name).join(', '))}</p><p class="why">${esc(E.explain(c.parts, c.occasion, best.weather))}</p>
+        <select data-act="wearon" data-n="${n}" aria-label="Wear outfit ${n + 1} on"><option value="">Wear it on…</option>${days.map(({ date, day }, k) => `<option value="${k}"${day.trip ? ' disabled' : ''}>${k === 0 ? 'Today' : k === 1 ? 'Tomorrow' : date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}${day.trip ? ' (on a trip)' : list.some((i) => isDirty(i, k)) ? ' (needs a wash)' : ''}</option>`).join('')}</select></li>`;
+    };
+    return `<div class="head"><div class="grow"><h2>Best combinations</h2><p class="soft">${must.length ? `${best.list.length} ${best.list.length === 1 ? 'outfit' : 'outfits'} with ${esc(must.map((i) => i.name).join(' and '))}` : `${best.list.length} pairings from your closet, best first`}</p></div><div class="tools">
+      <select data-act="bestocc" aria-label="Occasion"><option value="">Any occasion</option>${options(OCCASIONS, best.occasion)}</select>
+      <select data-act="bestwx" aria-label="Weather">${Object.entries(WEATHER).map(([k, v]) => `<option value="${k}"${k === best.weather ? ' selected' : ''}>${v.label} (${v.hint})</option>`).join('')}</select></div></div>
+      <section class="around"><h3>Build around a piece ${must.length ? '<button class="btn" data-act="clearmust">Clear</button>' : ''}</h3>
+      <div class="strip" id="strip">${pieces.map((i) => `<button data-act="must" data-id="${i.id}" aria-pressed="${best.must.includes(i.id)}" aria-label="${esc(i.name)}" title="${esc(i.name)}">${img(i)}</button>`).join('')}</div></section>
+      ${best.list.length ? `<ol class="combos">${best.list.slice(0, best.shown).map(card).join('')}</ol>${best.list.length > best.shown ? '<button class="btn more-btn" data-act="morebest">Show more</button>' : ''}` : '<p class="none">Those pieces do not make a full outfit together. Take one away.</p>'}`;
+  }
+  function renderBest() { // keep the strip where it was scrolled to
+    const x = $('#strip') ? $('#strip').scrollLeft : 0, id = document.activeElement && document.activeElement.dataset.id;
+    render();
+    if ($('#strip')) $('#strip').scrollLeft = x;
+    const again = id && [...document.querySelectorAll('#strip button')].find((b) => b.dataset.id === id);
+    if (again) again.focus({ preventScroll: true });
+  }
+  function wearOn(n, k) {
+    const c = best.list[n], date = plus(startToday(), k), m = startOf(date), w = week(m), i = dayNo(date, m), before = { ...w.days[i] };
+    Object.assign(w.days[i], { ids: toIds(c.parts), occasion: c.occasion, weather: best.weather, locked: true, seen: [] });
+    put('weeks', w); render();
+    toast(`Outfit saved for ${date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}.`, 'Undo', () => { w.days[i] = before; put('weeks', w); render(); });
+  }
+
   function tripsView() {
     const today = iso(startToday()), list = [...trips].sort((a, b) => (a.end < today) - (b.end < today) || a.start.localeCompare(b.start));
     const add = `<button class="btn primary" data-act="newtrip"${ready() ? '' : ' disabled'}>Plan a trip</button>`;
@@ -261,7 +303,6 @@
       <h4>Everything else</h4><ul class="checks plain">${t.extras.map((x, k) => `<li><label><input type="checkbox" data-act="packextra" data-day="${k}"${x.done ? ' checked' : ''}><span>${esc(x.text)}</span></label>${x.key.startsWith('own') ? `<button class="x" data-act="dropextra" data-day="${k}" aria-label="Remove ${esc(x.text)}">×</button>` : ''}</li>`).join('')}</ul>
       <form class="own" id="own"><input name="text" maxlength="60" placeholder="Something else to bring" aria-label="Something else to bring"><button class="btn">Add</button></form></section></div>`;
   }
-  const ORDER = ['top', 'full', 'bottom', 'layer', 'shoes', 'extra'];
   const currentTrip = () => {
     const today = iso(startToday()), list = [...trips].sort((a, b) => (a.end < today) - (b.end < today) || a.start.localeCompare(b.start));
     return list.find((x) => x.id === openTrip) || list[0];
@@ -459,6 +500,16 @@
     another(b) { const i = +b.dataset.day, d = week().days[i], p = parts(d); if (p) d.seen.push(E.keyOf(p)); if (d.seen.length > 40) d.seen.shift(); plan([i]); render(); },
     lock(b) { const d = week().days[+b.dataset.day]; d.locked = !d.locked; put('weeks', week()); render(); },
     swap(b) { swapPiece(+b.dataset.day, b.dataset.slot, b.dataset.week ? parse(b.dataset.week) : monday); },
+    must(b) {
+      const it = byId(b.dataset.id), slot = TYPES[it.type].slot, on = best.must.includes(it.id);
+      // one piece per slot, and a one-piece replaces a top and bottom
+      const clash = (s) => s === slot || (slot === 'full' && (s === 'top' || s === 'bottom')) || (s === 'full' && (slot === 'top' || slot === 'bottom'));
+      best.must = best.must.filter((id) => id !== it.id && !clash(TYPES[byId(id).type].slot));
+      if (!on) best.must.push(it.id);
+      best.shown = 12; renderBest();
+    },
+    clearmust() { best.must = []; best.shown = 12; renderBest(); },
+    morebest() { best.shown += 12; renderBest(); },
     newtrip() { tripDialog(); },
     edittrip(b) { tripDialog(trips.find((t) => t.id === b.dataset.id)); },
     opentrip(b) { openTrip = b.dataset.id; view = 'trips'; render(); scrollTo(0, 0); },
@@ -481,6 +532,9 @@
   };
   const replan = (i) => { if (week().days[i].locked || isPast(i)) put('weeks', week()); else plan([i]); render(); };
   const change = {
+    bestocc(s) { best.occasion = s.value; best.shown = 12; renderBest(); },
+    bestwx(s) { best.weather = s.value; best.shown = 12; renderBest(); },
+    wearon(s) { if (s.value !== '') wearOn(+s.dataset.n, +s.value); },
     pack(c) { const t = currentTrip(); if (c.checked) t.packed[c.dataset.id] = true; else delete t.packed[c.dataset.id]; saveTrips(); countPacked(); },
     packextra(c) { currentTrip().extras[+c.dataset.day].done = c.checked; saveTrips(); countPacked(); },
     tripocc(s) { const t = currentTrip(), k = +s.dataset.day, d = tripDays(t)[k].day; d.occasion = s.value; d.seen = []; planTrip(t, [k]); render(); },

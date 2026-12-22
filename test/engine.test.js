@@ -156,3 +156,27 @@ test('trip: 21 days from a 200-piece closet plans quickly', () => {
   const s = Date.now(); E.planWeek(c, [...week(), ...week('party'), ...week('casual')], [], L(), true);
   assert.ok(Date.now() - s < 6000, `${Date.now() - s}ms`);
 });
+
+/* ---------- best combinations ---------- */
+test('ranking: starts with the true best outfit and never repeats a pairing', () => {
+  const c = closet(), r = E.ranking(c, ['office'], 'mild');
+  assert.ok(Math.abs(r[0].score - E.candidates(c, 'office', 'mild')[0].score) < 1e-9);
+  const pairs = r.map((x) => x.parts.top.id + x.parts.bottom.id);
+  assert.equal(new Set(pairs).size, pairs.length);
+  const tops = r.slice(0, 8).map((x) => x.parts.top.id);
+  assert.ok(tops.every((t) => tops.filter((u) => u === t).length <= 2));
+});
+test('ranking: every outfit includes the chosen pieces', () => {
+  const c = [...closet(), it('dress', '#6a1b2c'), it('scarf', '#c42a2e'), it('cap', '#17171a')];
+  for (const types of [['shirt'], ['jeans'], ['jacket'], ['formalshoes'], ['scarf'], ['dress'], ['shirt', 'jeans', 'coat', 'cap'], ['dress', 'jacket']]) {
+    const must = types.map((t) => c.find((i) => i.type === t)), r = E.ranking(c, Object.keys(E.OCCASIONS), 'hot', must);
+    assert.ok(r.length, types.join());
+    for (const x of r) for (const m of must) assert.ok(Object.values(x.parts).includes(m), types.join());
+    assert.ok(r.every((x) => E.OCCASIONS[x.occasion]));
+  }
+});
+test('ranking: 200-piece closet across all occasions is quick', () => {
+  const t = Object.keys(E.TYPES), c = Array.from({ length: 200 }, (_, i) => it(t[i % t.length], '#' + ((i * 7919 * 131) & 0xffffff).toString(16).padStart(6, '0')));
+  const s = Date.now(); E.ranking(c, Object.keys(E.OCCASIONS), 'mild');
+  assert.ok(Date.now() - s < 3000, `${Date.now() - s}ms`);
+});

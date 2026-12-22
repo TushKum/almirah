@@ -24,6 +24,8 @@ Then open http://localhost:8765. Always use the same address: the closet is stor
 
 **Laundry:** the engine follows every garment through its wears. With pickup on Tuesday and return on Saturday, a top worn on Monday is back on Saturday, but one worn on Tuesday waits for the next pickup. Never repeating anything unwashed takes 11 tops; for bottoms worn twice, about 9 (measured by simulation). Past days are kept as the record of what was worn.
 
+**Best combinations:** ranks every top and bottom pairing (or one-piece) with its best shoes, layer and accessory. Pick pieces to build around, and save an outfit to a day.
+
 **Trips:** the same planner runs over the trip's dates using only clothes that are clean on departure day. Each extra pair of shoes, layer or bottom costs points, which keeps the bag small. No laundry goes out while you are away, and trip clothes are kept free in the week plans before it.
 
 Photos stay in the browser. The first photo triggers a one-time 89 MB model download (jsDelivr and Hugging Face), so that step needs internet.
